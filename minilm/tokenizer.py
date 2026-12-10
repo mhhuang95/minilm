@@ -11,6 +11,7 @@ Contract (pinned by tests/test_tokenizer.py):
 """
 
 import json
+from collections import Counter
 
 
 class BPETokenizer:
@@ -18,8 +19,31 @@ class BPETokenizer:
         self.merges = {}        # (int, int) -> new id, in learned order
         self.vocab_size = 256
 
+    def merge_pair(self, tokens, pair, new_token):
+        new_tokens = []
+        k = 0
+        while k < len(tokens):
+            if k + 1 < len(tokens) and (tokens[k], tokens[k+1]) == pair:
+                new_tokens.append(new_token)
+                k += 2
+            else:
+                new_tokens.append(tokens[k])
+                k += 1
+        return new_tokens
+
+
     def train(self, text: str, vocab_size: int) -> None:
-        raise NotImplementedError
+        tokens = list(text.encode("utf-8"))
+        for i in range(vocab_size - 256):
+            pairs = Counter(zip(tokens, tokens[1:]))
+            if not pairs:
+                break
+            target_pair = max(pairs, key=lambda p:(pairs[p], p))
+            new_token = i + 256
+            self.merges[target_pair] = new_token
+            tokens = self.merge_pair(tokens, target_pair, new_token)
+        self.vocab_size = 256 + len(self.merges)
+        
 
     def encode(self, text: str) -> list[int]:
         raise NotImplementedError
