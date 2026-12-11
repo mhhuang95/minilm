@@ -52,7 +52,10 @@ class BPETokenizer:
         return tokens
 
     def decode(self, ids: list[int]) -> str:
-        raise NotImplementedError
+        vocab = {i: bytes([i]) for i in range(256)}
+        for (a, b), new_id in self.merges.items():
+            vocab[new_id] = vocab[a] + vocab[b]
+        return b"".join(vocab[t] for t in ids).decode("utf-8")
 
     def save(self, path: str) -> None:
         raise NotImplementedError
