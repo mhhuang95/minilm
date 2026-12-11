@@ -58,8 +58,17 @@ class BPETokenizer:
         return b"".join(vocab[t] for t in ids).decode("utf-8")
 
     def save(self, path: str) -> None:
-        raise NotImplementedError
+        obj = {"merges": [[a, b, t] for (a, b), t in self.merges.items()],
+               "vocab_size":self.vocab_size,}
+        with open(path, "w") as f:
+            json.dump(obj, f)
 
     @classmethod
     def load(cls, path: str) -> "BPETokenizer":
-        raise NotImplementedError
+        tok = cls()
+        with open(path, "r") as f:
+            data = json.load(f)
+        tok.merges = {(a, b): t for a, b, t in data["merges"]}
+        tok.vocab_size = data["vocab_size"]
+        return tok
+
