@@ -46,7 +46,10 @@ class BPETokenizer:
         
 
     def encode(self, text: str) -> list[int]:
-        raise NotImplementedError
+        tokens = list(text.encode("utf-8"))
+        for pair, new_token in self.merges.items():
+            tokens = self.merge_pair(tokens, pair, new_token)
+        return tokens
 
     def decode(self, ids: list[int]) -> str:
         raise NotImplementedError
