@@ -37,4 +37,14 @@ class TokenDataset:
 
     def get_batch(self, batch_size: int, rng: torch.Generator):
         """-> (x, y) int64 tensors, each (batch_size, block_size)."""
-        raise NotImplementedError
+        x_batch = []
+        y_batch = []
+        starts = torch.randint(0, len(self.data) - self.block_size, (batch_size,), generator=rng)
+        for i in starts:
+            x = self.data[i : i + self.block_size].astype(np.int64)
+            y = self.data[i + 1: i + self.block_size + 1].astype(np.int64)
+            x_batch.append(x)
+            y_batch.append(y)
+        x_batch = torch.from_numpy(np.stack(x_batch))
+        y_batch = torch.from_numpy(np.stack(y_batch))
+        return (x_batch, y_batch)
