@@ -2,8 +2,8 @@
 
 Contract (pinned by tests/test_data.py):
 - `tokenize_corpus(text_path, tokenizer, out_path)` writes one flat uint16
-  numpy array of token ids to `out_path` (documents separated by eos id 0 —
-  or your chosen separator; document it here).
+  numpy array of token ids to `out_path`. Whole file treated as one document; 
+  a single eos 0 is appended at the end.
 - `TokenDataset(path, block_size, split, val_fraction=0.01)` memory-maps the
   array and serves (x, y) pairs where y is x shifted one position left —
   next-token prediction. Train/val split by position (val = final fraction).
@@ -18,7 +18,12 @@ import torch
 
 def tokenize_corpus(text_path: str, tokenizer, out_path: str) -> int:
     """Returns the number of tokens written."""
-    raise NotImplementedError
+    with open(text_path) as f: 
+        text = f.read()
+    ids = tokenizer.encode(text)
+    ids.append(0)
+    np.array(ids, dtype=np.uint16).tofile(out_path)
+    return len(ids)
 
 
 class TokenDataset:
