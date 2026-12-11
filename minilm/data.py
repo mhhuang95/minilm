@@ -29,7 +29,11 @@ def tokenize_corpus(text_path: str, tokenizer, out_path: str) -> int:
 class TokenDataset:
     def __init__(self, path: str, block_size: int, split: str = "train",
                  val_fraction: float = 0.01):
-        raise NotImplementedError
+        data = np.memmap(path, dtype=np.uint16, mode="r")
+        self.block_size = block_size
+        num_tokens = len(data)
+        boundary = num_tokens - int(num_tokens * val_fraction)
+        self.data = data[:boundary] if split == "train" else data[boundary:]
 
     def get_batch(self, batch_size: int, rng: torch.Generator):
         """-> (x, y) int64 tensors, each (batch_size, block_size)."""
