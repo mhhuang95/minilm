@@ -18,17 +18,53 @@ Contract (pinned by tests/test_model.py):
 
 import torch
 import torch.nn as nn
+import torch.nn.functional as F
 
 from .config import ModelConfig
+
+
+class MultiheadAttention(nn.Module):
+    def __init__(self, cfg: ModelConfig):
+        super().__init__()
+        self.d_model = cfg.n_embd
+        self.n_head = cfg.n_head
+        assert self.d_model % self.n_head == 0
+        self.head_dim = self.d_model // self.n_head
+        self.qkv = nn.Linear(self.d_model, 3 * self.d_model, bias=False)
+        self.linear_out = nn.Linear(self.d_model, self.d_model, bias=False)
+
+    def forward(self, x):
+        B, T, D = x.shape
+        q, k, v = self.qkv(x).split(self.d_model, dim=-1)
+
+        q = q.view(B, T, self.n_head, self.head_dim).transpose(1, 2)
+        k = k.view(B, T, self.n_head, self.head_dim).transpose(1, 2)
+        v = v.view(B, T, self.n_head, self.head_dim).transpose(1, 2)
+
+        out = F.scaled_dot_product_attention(q, k, v, attn_mask=None, is_causal=True)
+        out = out.transpose(1, 2).contiguous().view(B, T, D)
+
+        out = self.linear_out(out)
+        return out
+
+
+class SwiGLU(nn.Module):
+    def __init__(self, cfg: ModelConfig):
+        super().__init__()
 
 
 class Block(nn.Module):
     def __init__(self, cfg: ModelConfig):
         super().__init__()
-        raise NotImplementedError
+        self.layernorm_1 = nn.LayerNorm(cfg.n_embd)
+        self.layernorm_2 = nn.LayerNorm(cfg.n_embd)
+        self.attn = MultiheadAttention(cfg)
+        self.ffn = SwiGLU(cfg)
 
     def forward(self, x):
-        raise NotImplementedError
+        x = x + self.attn(self.layernorm_1(x))
+        x = x + self.ffn(self.layernorm_2(x))
+        return x
 
 
 class GPT(nn.Module):
