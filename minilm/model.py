@@ -4,7 +4,8 @@ Contract (pinned by tests/test_model.py):
 - `GPT(cfg: ModelConfig)` with learned token + position embeddings, n_layer
   pre-norm blocks (causal self-attention + MLP, residuals around each), a
   final LayerNorm, and a linear head tied to the token embedding (weight
-  tying — document if you choose otherwise).
+  tying — document if you choose otherwise). FFN is SwiGLU (LLaMA-style, 
+  hidden ≈ 8/3 * n_embd, bias-free) rather than the classic 4* GELU MLP.
 - `forward(idx, targets=None)`:
     idx (B, T) int64 -> logits (B, T, vocab_size);
     with targets (B, T), also returns mean cross-entropy loss (else None).
@@ -51,6 +52,14 @@ class MultiheadAttention(nn.Module):
 class SwiGLU(nn.Module):
     def __init__(self, cfg: ModelConfig):
         super().__init__()
+        self.d_ff = int(8 / 3 * cfg.n_embd)
+        self.up = nn.Linear(cfg.n_embd, self.d_ff, bias=False)
+        self.gate = nn.Linear(cfg.n_embd, self.d_ff, bias=False)
+        self.down = nn.Linear(self.d_ff, cfg.n_embd, bias=False)
+
+    def forward(self, x):
+        out = self.down(F.silu(self.gate(x)) * self.up(x))
+        return out
 
 
 class Block(nn.Module):
