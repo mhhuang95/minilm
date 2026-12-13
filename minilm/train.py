@@ -49,12 +49,18 @@ def lr_schedule(step: int, cfg) -> float:
         return end_lr + (cfg.lr - end_lr) * progress
     else:
         return 0.1 * cfg.lr
-    
 
 
 @torch.no_grad()
 def evaluate(model, dataset, cfg, rng) -> float:
-    raise NotImplementedError
+    model.eval()
+    losses = []
+    for _ in range(cfg.eval_batches):
+        x_batch, y_batch = dataset.get_batch(cfg.batch_size, rng)
+        _, loss = model(x_batch, y_batch)
+        losses.append(loss.item())
+    model.train()
+    return sum(losses) / len(losses)
 
 
 def train(cfg: Config, run_name: str = "run") -> None:
