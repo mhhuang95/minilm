@@ -40,7 +40,16 @@ def pick_device() -> str:
 
 
 def lr_schedule(step: int, cfg) -> float:
-    raise NotImplementedError
+    if step < cfg.warmup_steps:
+        progress = (step + 1) / (cfg.warmup_steps + 1)
+        return cfg.lr * progress
+    elif step <= cfg.max_steps:
+        end_lr = 0.1 * cfg.lr
+        progress = (math.cos(math.pi * (step - cfg.warmup_steps) / (cfg.max_steps - cfg.warmup_steps)) + 1) / 2
+        return end_lr + (cfg.lr - end_lr) * progress
+    else:
+        return 0.1 * cfg.lr
+    
 
 
 @torch.no_grad()
