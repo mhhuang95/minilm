@@ -21,6 +21,7 @@ import argparse
 import json
 import math
 import os
+import platform
 import time
 
 import torch
@@ -29,12 +30,15 @@ from .config import Config, load
 from .data import TokenDataset
 from .model import GPT
 from .optim import build_optimizer
+from contextlib import nullcontext
 
 
 def pick_device() -> str:
     if torch.cuda.is_available():
         return "cuda"
-    if torch.backends.mps.is_available():
+    # mps only on Apple Silicon: on Intel Macs (last supported torch is 2.2.x)
+    # SDPA silently returns wrong values for seq len >= 64.
+    if torch.backends.mps.is_available() and platform.machine() == "arm64":
         return "mps"
     return "cpu"
 
@@ -54,9 +58,11 @@ def lr_schedule(step: int, cfg) -> float:
 @torch.no_grad()
 def evaluate(model, dataset, cfg, rng) -> float:
     model.eval()
+    device = next(model.parameters()).device
     losses = []
     for _ in range(cfg.eval_batches):
         x_batch, y_batch = dataset.get_batch(cfg.batch_size, rng)
+        x_batch, y_batch = x_batch.to(device), y_batch.to(device)
         _, loss = model(x_batch, y_batch)
         losses.append(loss.item())
     model.train()
@@ -64,7 +70,54 @@ def evaluate(model, dataset, cfg, rng) -> float:
 
 
 def train(cfg: Config, run_name: str = "run") -> None:
-    raise NotImplementedError
+    torch.manual_seed(cfg.train.seed)
+    device = pick_device()
+    ctx = (torch.autocast(device_type="cuda", dtype=torch.bfloat16) if device == "cuda" else nullcontext())
+    model = GPT(cfg.model)
+    model = model.to(device)
+    dataset = TokenDataset(cfg.train.data_path, cfg.model.block_size, split="train")
+    val_dataset = TokenDataset(cfg.train.data_path, cfg.model.block_size, split="val")
+    optimizer = build_optimizer(model, cfg.train)
+    rng = torch.Generator()
+    rng.manual_seed(cfg.train.seed)
+    eval_rng = torch.Generator()
+    eval_rng.manual_seed(cfg.train.seed + 1)
+    t_last = time.time()
+    token_since = 0
+
+    with open(f"runs/{run_name}.jsonl", "w") as f:
+        for step in range(cfg.train.max_steps):
+            lr = lr_schedule(step, cfg.train)
+            for group in optimizer.param_groups:
+                group["lr"] = lr
+            x_batch, y_batch = dataset.get_batch(cfg.train.batch_size, rng)
+            x_batch, y_batch = x_batch.to(device), y_batch.to(device)
+            with ctx:
+                logits, loss = model(x_batch, y_batch)
+            loss.backward()
+            torch.nn.utils.clip_grad_norm_(model.parameters(), cfg.train.grad_clip)
+            optimizer.step()
+            optimizer.zero_grad()
+            token_since += cfg.train.batch_size * cfg.model.block_size
+
+            if step % cfg.train.eval_every == 0:
+                eval_rng.manual_seed(cfg.train.seed + 1)
+                val_loss = evaluate(model, val_dataset, cfg.train, eval_rng)
+                dt = time.time() - t_last
+                tok_per_sec = token_since / dt if dt > 0 else 0.0
+                metrics = {
+                    "step": step,
+                    "lr": lr,
+                    "loss": loss.item(),
+                    "val_loss": val_loss,
+                    "tok_per_sec": tok_per_sec,
+                }
+                f.write(json.dumps(metrics) + "\n")
+                f.flush()
+                print("Step:", step, "lr:", lr, "loss:", loss.item(), "val_loss:", val_loss, "tok_per_sec:", tok_per_sec)
+                token_since = 0
+                t_last = time.time()
+        
 
 
 if __name__ == "__main__":
