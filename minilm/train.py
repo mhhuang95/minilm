@@ -89,7 +89,7 @@ def train(cfg: Config, run_name: str = "run") -> None:
         for step in range(cfg.train.max_steps):
             lr = lr_schedule(step, cfg.train)
             for group in optimizer.param_groups:
-                group["lr"] = lr
+                group["lr"] = lr * group.get("lr_scale", 1.0)
             x_batch, y_batch = dataset.get_batch(cfg.train.batch_size, rng)
             x_batch, y_batch = x_batch.to(device), y_batch.to(device)
             with ctx:
