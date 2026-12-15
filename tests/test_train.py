@@ -32,6 +32,7 @@ def test_overfit_one_batch():
 
     torch.manual_seed(0)
     cfg = load("tiny")
+    cfg.train.lr = 1e-3  # hot constant lr: memorization speed, not stability
     model = GPT(ModelConfig(vocab_size=128, block_size=32, n_layer=2,
                             n_head=2, n_embd=64))
     opt = build_optimizer(model, cfg.train)
